@@ -15,6 +15,10 @@ Projeto criado com React + Vite + JavaScript + CSS puro.
 - Conteúdo, comunidades, RSVP, scrapbook e player: `src/App.jsx`
 - Aparência: `src/style.css`
 
+## Documentação
+- [Casos de uso](docs/casos-de-uso.md)
+- [Diagrama de casos de uso](docs/diagrama-de-casos-de-uso.md)
+
 ## Importante sobre a lista de presença e recados
 Esta primeira etapa salva confirmações e recados no `localStorage` do navegador. Isso permite testar a interação, mas não sincroniza dados entre dispositivos. Para uma lista compartilhada de verdade, conecte um projeto Supabase e substitua a persistência local por tabelas e políticas de acesso apropriadas.
 
