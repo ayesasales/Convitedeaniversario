@@ -1,0 +1,21 @@
+
+# Dependências
+node_modules/
+**/node_modules/
+
+# Arquivos gerados
+dist/
+**/dist/
+build/
+
+# Arquivos temporários
+*.log
+.DS_Store
+
+# Configurações locais
+.vscode/
+
+# Variáveis de ambiente
+.env
+.env.*
+!.env.example
