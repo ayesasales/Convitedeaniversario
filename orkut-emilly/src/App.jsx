@@ -1,6 +1,5 @@
 
 import { useEffect, useRef, useState } from 'react'
-import { supabase } from './supabase'
 
 const communities = [
   { name: 'Britney Spears: Minha Diva, Minha Vida ♥', members: '1.284.091', image: '/comunidades/britney.jpeg' },
@@ -34,9 +33,6 @@ function App() {
     JSON.parse(localStorage.getItem('emilly-scraps') || 'null') || starterScraps
   )
 
-  const [guestName, setGuestName] = useState('')
-  const [guestCount, setGuestCount] = useState('1')
-
   const [scrapName, setScrapName] = useState('')
   const [scrapMessage, setScrapMessage] = useState('')
 
@@ -65,46 +61,6 @@ function App() {
       console.error('Erro ao reproduzir música:', error)
       setNotice('Não foi possível reproduzir a música. Confira o arquivo!')
     }
-  }
-
-  // CONFIRMAÇÃO DE PRESENÇA
-  async function confirmPresence(event) {
-    event.preventDefault()
-
-    const cleanName = guestName.trim()
-    const quantity = Number(guestCount)
-
-    if (!cleanName) {
-      return setNotice('Escreva seu nome para confirmar :)')
-    }
-
-    if (cleanName.length < 2 || cleanName.length > 80) {
-      return setNotice('Digite um nome entre 2 e 80 caracteres.')
-    }
-
-    if (![1, 2].includes(quantity)) {
-      return setNotice('Quantidade de pessoas inválida.')
-    }
-
-    const { error } = await supabase
-      .from('confirmacoes')
-      .insert([
-        {
-          nome: cleanName,
-          quantidade: quantity
-        }
-      ])
-
-    if (error) {
-      console.error('Erro ao confirmar presença:', error)
-      setNotice('Não foi possível confirmar. Tente novamente!')
-      return
-    }
-
-    setGuestName('')
-    setGuestCount('1')
-
-    setNotice('Aêêê! Sua presença foi anotada. Te espero lá! 💖')
   }
 
   // ADICIONAR RECADINHO
@@ -425,7 +381,7 @@ function App() {
             </small>
           </section>
 
-          {/* CONFIRMAÇÃO DE PRESENÇA */}
+          {/* CONFIRMAÇÃO DE PRESENÇA - GOOGLE FORMS */}
 
           <section className="box rsvp-box" id="confirmar">
             <div className="box-title">♡ confirme sua presença</div>
@@ -434,48 +390,23 @@ function App() {
               Não vai me deixar no vácuo, né? Confirma aqui pra eu saber que você vem! 💜
             </p>
 
-            <form onSubmit={confirmPresence} className="retro-form">
-
-              <label>
-                Seu nome:
-
-                <input
-                  value={guestName}
-                  onChange={e => setGuestName(e.target.value)}
-                  placeholder="Como podemos te chamar?"
-                  maxLength={80}
-                  required
-                />
-              </label>
-
-              <label>
-                Quantas pessoas?
-
-                <select
-                  value={guestCount}
-                  onChange={e => setGuestCount(e.target.value)}
-                >
-                  <option value="1">Só eu</option>
-                  <option value="2">2 pessoas</option>
-                </select>
-              </label>
-
-              <button type="submit">
-                confirmar presença!
-              </button>
-
-            </form>
-
-            {notice && (
-              <div className="notice">
-                {notice}
-              </div>
-            )}
-
-            <div className="privacy-note">
-              💗 Sua confirmação é privada e foi enviada com segurança!
+            <div className="forms-container">
+              <iframe
+                src="https://docs.google.com/forms/d/e/1FAIpQLSdg13EcqVJaLyWRVqU1nTxPqJ7rBz_8B9_Pxb_IyvIv-2CnQQ/viewform?usp=publish-editor"
+                width="100%"
+                height="750"
+                frameBorder="0"
+                marginHeight="0"
+                marginWidth="0"
+                title="Confirmação de presença"
+              >
+                Carregando formulário...
+              </iframe>
             </div>
 
+            <div className="privacy-note">
+              💗 Sua resposta será registrada diretamente no formulário da aniversariante!
+            </div>
           </section>
 
           {/* SCRAPBOOK */}
