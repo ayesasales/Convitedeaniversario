@@ -891,10 +891,11 @@ function App() {
                 hits dessa época. 💿
               </p>
 
-              <a>"https://open.spotify.com/playlist/0yDq9pkxvaQzsJBZVVLJ8X?si=19WS1MHPTTOt8QmYDkyZ9Q&utm_source=copy-link&pi=n36amg8XQDyK3&pt=bbf7f51702731151f4de13ad8c3cf7e0"
+              <a
+                href="https://open.spotify.com/playlist/0yDq9pkxvaQzsJBZVVLJ8X?si=19WS1MHPTTOt8QmYDkyZ9Q&utm_source=copy-link&pi=n36amg8XQDyK3&pt=bbf7f51702731151f4de13ad8c3cf7e0"
                 rel="noopener noreferrer"
                 className="spotify-button"
-              
+              >
                 Vem montar a playlist comigo!🎵
               </a>
 
