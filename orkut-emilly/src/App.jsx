@@ -1,6 +1,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+const URL_APPS_SCRIPT =
+  'https://script.google.com/macros/s/AKfycbx96gmfgfqY9_LkrpYYoFLRGUaSmIyzYPUZJS-fy3oVw_jXeZORGUWluL77Gn9fWo8/exec'
+
 const communities = [
   { name: 'Britney Spears: Minha Diva, Minha Vida ♥', members: '1.284.091', image: '/comunidades/britney.jpeg' },
   { name: 'Beliebers Brasil', members: '843.210', image: '/comunidades/justin.jpeg' },
@@ -24,24 +27,134 @@ const starterScraps = [
   },
 ]
 
+// CONSULTA OS RECADOS COMPARTILHADOS NA PLANILHA
+function buscarRecadosDaPlanilha() {
+  return new Promise((resolve, reject) => {
+    const callback = `receberRecados_${Date.now()}_${Math.floor(Math.random() * 10000)}`
+    const script = document.createElement('script')
+
+    const limpar = () => {
+      delete window[callback]
+      script.remove()
+    }
+
+    const limite = setTimeout(() => {
+      limpar()
+      reject(new Error('Tempo esgotado ao buscar os recados.'))
+    }, 15000)
+
+    window[callback] = (dados) => {
+      clearTimeout(limite)
+      limpar()
+
+      if (!dados || !dados.sucesso) {
+        reject(new Error('Não foi possível carregar os recados.'))
+        return
+      }
+
+      resolve(dados.recados || [])
+    }
+
+    script.onerror = () => {
+      clearTimeout(limite)
+      limpar()
+      reject(new Error('Erro ao conectar com a planilha.'))
+    }
+
+    script.src =
+      `${URL_APPS_SCRIPT}?acao=listarRecados&callback=${callback}`
+
+    document.body.appendChild(script)
+  })
+}
+
+function formatarRecados(recados) {
+  return recados.map(recado => ({
+    name: recado.nome,
+    message: recado.mensagem,
+    date: recado.data
+      ? new Date(recado.data).toLocaleDateString('pt-BR')
+      : ''
+  }))
+}
+
 function App() {
   const audioRef = useRef(null)
 
   const [isPlaying, setIsPlaying] = useState(false)
 
-  const [scraps, setScraps] = useState(() =>
-    JSON.parse(localStorage.getItem('emilly-scraps') || 'null') || starterScraps
-  )
-
+  const [scraps, setScraps] = useState(starterScraps)
   const [scrapName, setScrapName] = useState('')
   const [scrapMessage, setScrapMessage] = useState('')
+  const [scrapEnviando, setScrapEnviando] = useState(false)
+  const [scrapCarregando, setScrapCarregando] = useState(true)
 
   const [notice, setNotice] = useState('')
   const [activeTab, setActiveTab] = useState('perfil')
 
+  // FORMULÁRIO DE CONFIRMAÇÃO DE PRESENÇA
+  const [rsvpNome, setRsvpNome] = useState('')
+  const [rsvpPresenca, setRsvpPresenca] = useState('Sim')
+  const [rsvpAcompanhantes, setRsvpAcompanhantes] = useState('0')
+  const [rsvpNomesAcompanhantes, setRsvpNomesAcompanhantes] = useState('')
+  const [rsvpRecado, setRsvpRecado] = useState('')
+  const [rsvpEnviando, setRsvpEnviando] = useState(false)
+  const [rsvpMensagem, setRsvpMensagem] = useState('')
+
+  // CARREGA OS RECADOS DA PLANILHA AO ABRIR O SITE
   useEffect(() => {
-    localStorage.setItem('emilly-scraps', JSON.stringify(scraps))
-  }, [scraps])
+    let ativo = true
+
+    async function carregarRecados() {
+      try {
+        const dados = await buscarRecadosDaPlanilha()
+
+        if (!ativo) return
+
+        const recadosFormatados = formatarRecados(dados)
+
+        setScraps(
+          recadosFormatados.length > 0
+            ? recadosFormatados
+            : starterScraps
+        )
+      } catch (error) {
+        console.error('Erro ao carregar recados:', error)
+
+        if (ativo) {
+          setNotice('Não foi possível atualizar os recados agora.')
+        }
+      } finally {
+        if (ativo) {
+          setScrapCarregando(false)
+        }
+      }
+    }
+
+    carregarRecados()
+
+    return () => {
+      ativo = false
+    }
+  }, [])
+
+  // ATUALIZA O MURAL PERIODICAMENTE
+  useEffect(() => {
+    const intervalo = setInterval(async () => {
+      try {
+        const dados = await buscarRecadosDaPlanilha()
+        setScraps(
+          dados.length > 0
+            ? formatarRecados(dados)
+            : starterScraps
+        )
+      } catch (error) {
+        console.error('Erro ao atualizar o mural:', error)
+      }
+    }, 30000)
+
+    return () => clearInterval(intervalo)
+  }, [])
 
   async function toggleMusic() {
     const audio = audioRef.current
@@ -63,26 +176,133 @@ function App() {
     }
   }
 
-  // ADICIONAR RECADINHO
-  function addScrap(event) {
+  // ENVIA O RECADINHO PARA O GOOGLE SHEETS
+  async function addScrap(event) {
     event.preventDefault()
+
+    if (scrapEnviando) return
 
     if (!scrapName.trim() || !scrapMessage.trim()) {
       return setNotice('Preencha seu nome e seu recadinho!')
     }
 
-    setScraps([
-      {
-        name: scrapName.trim(),
-        message: scrapMessage.trim(),
-        date: new Date().toLocaleDateString('pt-BR')
-      },
-      ...scraps
-    ])
+    if (scrapName.trim().length > 120 || scrapMessage.trim().length > 1000) {
+      return setNotice('Seu nome ou recado ultrapassou o limite permitido.')
+    }
 
-    setScrapName('')
-    setScrapMessage('')
-    setNotice('Recadinho deixado com sucesso! ✨')
+    setScrapEnviando(true)
+
+    const dados = {
+      tipo: 'recado',
+      nome: scrapName.trim(),
+      mensagem: scrapMessage.trim()
+    }
+
+    try {
+      await fetch(URL_APPS_SCRIPT, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify(dados)
+      })
+
+      setScrapName('')
+      setScrapMessage('')
+
+      setNotice('Recadinho enviado! Obrigada por deixar sua mensagem! 💗')
+
+      // CONSULTA NOVAMENTE A PLANILHA
+      const recados = await buscarRecadosDaPlanilha()
+      const recadosFormatados = formatarRecados(recados)
+
+      setScraps(
+        recadosFormatados.length > 0
+          ? recadosFormatados
+          : starterScraps
+      )
+
+    } catch (error) {
+      console.error('Erro ao enviar recado:', error)
+      setNotice('Não foi possível atualizar o mural. Tente novamente.')
+    } finally {
+      setScrapEnviando(false)
+    }
+  }
+
+  // ENVIAR CONFIRMAÇÃO PARA O GOOGLE SHEETS
+  async function enviarConfirmacao(event) {
+    event.preventDefault()
+
+    if (rsvpEnviando) return
+
+    if (!rsvpNome.trim()) {
+      setRsvpMensagem('Por favor, informe seu nome completo.')
+      return
+    }
+
+    const quantidade = Number(rsvpAcompanhantes)
+
+    if (
+      rsvpPresenca === 'Sim' &&
+      (!Number.isInteger(quantidade) || quantidade < 0 || quantidade > 20)
+    ) {
+      setRsvpMensagem('Informe uma quantidade válida de acompanhantes.')
+      return
+    }
+
+    if (
+      rsvpPresenca === 'Sim' &&
+      quantidade > 0 &&
+      !rsvpNomesAcompanhantes.trim()
+    ) {
+      setRsvpMensagem('Informe o nome dos seus acompanhantes.')
+      return
+    }
+
+    setRsvpEnviando(true)
+    setRsvpMensagem('Enviando sua confirmação...')
+
+    const dados = {
+      nome: rsvpNome.trim(),
+      presenca: rsvpPresenca,
+      acompanhantes: rsvpPresenca === 'Sim' ? quantidade : 0,
+      nomesAcompanhantes: rsvpPresenca === 'Sim'
+        ? rsvpNomesAcompanhantes.trim()
+        : '',
+      recado: rsvpRecado.trim()
+    }
+
+    try {
+      await fetch(URL_APPS_SCRIPT, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify(dados)
+      })
+
+      setRsvpMensagem(
+        'Seu envio foi realizado! 💗 Obrigada por responder. A confirmação será conferida pela aniversariante!'
+      )
+
+      setRsvpNome('')
+      setRsvpPresenca('Sim')
+      setRsvpAcompanhantes('0')
+      setRsvpNomesAcompanhantes('')
+      setRsvpRecado('')
+
+    } catch (error) {
+      console.error('Erro ao enviar confirmação:', error)
+
+      setRsvpMensagem(
+        'Não foi possível enviar agora. Tente novamente em instantes.'
+      )
+    } finally {
+      setRsvpEnviando(false)
+    }
   }
 
   const navItems = [
@@ -381,7 +601,7 @@ function App() {
             </small>
           </section>
 
-          {/* CONFIRMAÇÃO DE PRESENÇA - GOOGLE FORMS */}
+          {/* CONFIRMAÇÃO DE PRESENÇA - GOOGLE SHEETS */}
 
           <section className="box rsvp-box" id="confirmar">
             <div className="box-title">♡ confirme sua presença</div>
@@ -390,26 +610,101 @@ function App() {
               Não vai me deixar no vácuo, né? Confirma aqui pra eu saber que você vem! 💜
             </p>
 
-            <div className="forms-container">
-              <iframe
-                src="https://docs.google.com/forms/d/e/1FAIpQLSdg13EcqVJaLyWRVqU1nTxPqJ7rBz_8B9_Pxb_IyvIv-2CnQQ/viewform?usp=publish-editor"
-                width="100%"
-                height="750"
-                frameBorder="0"
-                marginHeight="0"
-                marginWidth="0"
-                title="Confirmação de presença"
+            <form onSubmit={enviarConfirmacao} className="rsvp-form">
+
+              <label htmlFor="rsvp-nome">
+                Nome
+              </label>
+
+              <input
+                id="rsvp-nome"
+                type="text"
+                value={rsvpNome}
+                onChange={e => setRsvpNome(e.target.value)}
+                placeholder="Digite seu nome completo"
+                maxLength="120"
+                required
+              />
+
+              <label htmlFor="rsvp-presenca">
+                Você vai à festa?
+              </label>
+
+              <select
+                id="rsvp-presenca"
+                value={rsvpPresenca}
+                onChange={e => {
+                  setRsvpPresenca(e.target.value)
+
+                  if (e.target.value === 'Não') {
+                    setRsvpAcompanhantes('0')
+                    setRsvpNomesAcompanhantes('')
+                  }
+                }}
               >
-                Carregando formulário...
-              </iframe>
-            </div>
+                <option value="Sim">Sim! Eu vou! 🎉</option>
+                <option value="Não">Infelizmente não poderei ir.</option>
+              </select>
+
+              {rsvpPresenca === 'Sim' && (
+                <>
+                  <label htmlFor="rsvp-acompanhantes">
+                    Quantos acompanhantes você levará?
+                  </label>
+
+                  <input
+                    id="rsvp-acompanhantes"
+                    type="number"
+                    min="0"
+                    max="1"
+                    value={rsvpAcompanhantes}
+                    onChange={e => setRsvpAcompanhantes(e.target.value)}
+                    required
+                  />
+
+                  {Number(rsvpAcompanhantes) > 0 && (
+                    <>
+                      <label htmlFor="rsvp-nomes-acompanhantes">
+                        Nome dos acompanhantes:
+                      </label>
+
+                      <textarea
+                        id="rsvp-nomes-acompanhantes"
+                        value={rsvpNomesAcompanhantes}
+                        onChange={e => setRsvpNomesAcompanhantes(e.target.value)}
+                        placeholder="Escreva o nome de cada acompanhante"
+                        rows="3"
+                        maxLength="500"
+                        required
+                      />
+                    </>
+                  )}
+                </>
+              )}
+
+              <button
+                type="submit"
+                disabled={rsvpEnviando}
+              >
+                {rsvpEnviando
+                  ? 'enviando...'
+                  : '♡ confirmar presença'}
+              </button>
+
+              {rsvpMensagem && (
+                <p className="rsvp-message" role="status">
+                  {rsvpMensagem}
+                </p>
+              )}
+
+            </form>
 
             <div className="privacy-note">
-              💗 Sua resposta será registrada diretamente no formulário da aniversariante!
+              💗 Suas respostas serão enviadas para a planilha de confirmações da aniversariante!
             </div>
           </section>
 
-          {/* SCRAPBOOK */}
+          {/* SCRAPBOOK COMPARTILHADO */}
 
           <section className="box scrapbook-box" id="recados">
             <div className="box-title">✉ scrapbook - deixe seu recado!</div>
@@ -426,6 +721,8 @@ function App() {
                 onChange={e => setScrapName(e.target.value)}
                 placeholder="Seu nome"
                 aria-label="Seu nome"
+                maxLength="120"
+                required
               />
 
               <textarea
@@ -434,13 +731,19 @@ function App() {
                 placeholder="Escreva seu recadinho aqui..."
                 rows="3"
                 aria-label="Seu recado"
+                maxLength="1000"
+                required
               />
 
-              <button type="submit">
-                enviar recado
+              <button type="submit" disabled={scrapEnviando}>
+                {scrapEnviando ? 'enviando...' : 'enviar recado'}
               </button>
 
             </form>
+
+            {scrapCarregando && (
+              <p>Carregando os recadinhos... 💗</p>
+            )}
 
             <div className="scraps">
               {scraps.map((s, i) => (
@@ -717,6 +1020,15 @@ function App() {
         orkut © 2008-2027 · feito com ♥ para a festa da Emilly ·
         <a href="#perfil"> voltar ao topo</a>
       </footer>
+
+      {notice && (
+        <div className="notice">
+          <span>{notice}</span>
+          <button onClick={() => setNotice('')} aria-label="Fechar aviso">
+            ×
+          </button>
+        </div>
+      )}
 
     </div>
   )
