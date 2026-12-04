@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 
 const communities = [
@@ -13,69 +13,101 @@ const communities = [
 ]
 
 const starterScraps = [
-  { name: 'Sua melhor amiga 💗', message: 'Amigaaaa, já estou contando os dias! Vai ser TUDO! 🦋', date: '01/12/2026' },
-  { name: 'Orkut', message: 'Este espaço está reservado para deixar um recadinho especial para a Emilly!', date: '01/12/2026' },
+  {
+    name: 'Sua melhor amiga 💗',
+    message: 'Amigaaaa, já estou contando os dias! Vai ser TUDO! 🦋',
+    date: '01/12/2026'
+  },
+  {
+    name: 'Orkut',
+    message: 'Este espaço está reservado para deixar um recadinho especial para a Emilly!',
+    date: '01/12/2026'
+  },
 ]
 
 function App() {
-  const [scraps, setScraps] = useState(() => JSON.parse(localStorage.getItem('emilly-scraps') || 'null') || starterScraps)
-  const [guests, setGuests] = useState([])
-const [guestsLoading, setGuestsLoading] = useState(true)
+  const audioRef = useRef(null)
+
+  const [isPlaying, setIsPlaying] = useState(false)
+
+  const [scraps, setScraps] = useState(() =>
+    JSON.parse(localStorage.getItem('emilly-scraps') || 'null') || starterScraps
+  )
+
   const [guestName, setGuestName] = useState('')
   const [guestCount, setGuestCount] = useState('1')
+
   const [scrapName, setScrapName] = useState('')
   const [scrapMessage, setScrapMessage] = useState('')
+
   const [notice, setNotice] = useState('')
-  const [musicOpen, setMusicOpen] = useState(false)
   const [activeTab, setActiveTab] = useState('perfil')
-  const [showAllGuests, setShowAllGuests] = useState(false)
 
-  useEffect(() => localStorage.setItem('emilly-scraps', JSON.stringify(scraps)), [scraps])
-  useEffect(() => localStorage.setItem('emilly-guests', JSON.stringify(guests)), [guests])
+  useEffect(() => {
+    localStorage.setItem('emilly-scraps', JSON.stringify(scraps))
+  }, [scraps])
 
+  async function toggleMusic() {
+    const audio = audioRef.current
+
+    if (!audio) return
+
+    if (!audio.paused) {
+      audio.pause()
+      setIsPlaying(false)
+      return
+    }
+
+    try {
+      await audio.play()
+      setIsPlaying(true)
+    } catch (error) {
+      console.error('Erro ao reproduzir música:', error)
+      setNotice('Não foi possível reproduzir a música. Confira o arquivo!')
+    }
+  }
+
+  // CONFIRMAÇÃO DE PRESENÇA
   async function confirmPresence(event) {
-  event.preventDefault()
+    event.preventDefault()
 
-  const cleanName = guestName.trim()
+    const cleanName = guestName.trim()
+    const quantity = Number(guestCount)
 
-  if (!cleanName) {
-    return setNotice('Escreva seu nome para confirmar :)')
+    if (!cleanName) {
+      return setNotice('Escreva seu nome para confirmar :)')
+    }
+
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return setNotice('Digite um nome entre 2 e 80 caracteres.')
+    }
+
+    if (![1, 2].includes(quantity)) {
+      return setNotice('Quantidade de pessoas inválida.')
+    }
+
+    const { error } = await supabase
+      .from('confirmacoes')
+      .insert([
+        {
+          nome: cleanName,
+          quantidade: quantity
+        }
+      ])
+
+    if (error) {
+      console.error('Erro ao confirmar presença:', error)
+      setNotice('Não foi possível confirmar. Tente novamente!')
+      return
+    }
+
+    setGuestName('')
+    setGuestCount('1')
+
+    setNotice('Aêêê! Sua presença foi anotada. Te espero lá! 💖')
   }
 
-  if (guests.some(g => g.name.toLowerCase() === cleanName.toLowerCase())) {
-    return setNotice('Esse nome já está na lista. Obrigada por confirmar! 💜')
-  }
-
-  const { data, error } = await supabase
-    .from('confirmacoes')
-    .insert([
-      {
-        nome: cleanName,
-        quantidade: Number(guestCount)
-      }
-    ])
-    .select()
-    .single()
-
-  if (error) {
-    console.error('Erro ao confirmar presença:', error)
-    return setNotice('Não foi possível confirmar. Tente novamente!')
-  }
-
-  setGuests([
-    {
-      name: data.nome,
-      people: data.quantidade,
-      time: new Date(data.criado_em).toLocaleDateString('pt-BR')
-    },
-    ...guests
-  ])
-
-  setGuestName('')
-  setGuestCount('1')
-  setNotice('Aêêê! Sua presença foi anotada. Te espero lá! 💖')
-}
-
+  // ADICIONAR RECADINHO
   function addScrap(event) {
     event.preventDefault()
 
@@ -97,8 +129,6 @@ const [guestsLoading, setGuestsLoading] = useState(true)
     setNotice('Recadinho deixado com sucesso! ✨')
   }
 
-  const totalPeople = guests.reduce((sum, guest) => sum + guest.people, 0)
-
   const navItems = [
     ['perfil', 'Meu perfil'],
     ['recados', 'Recados'],
@@ -110,6 +140,15 @@ const [guestsLoading, setGuestsLoading] = useState(true)
 
   return (
     <div className="site-shell">
+
+      <audio
+        ref={audioRef}
+        src="/musica/musica.mp3"
+        preload="none"
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onEnded={() => setIsPlaying(false)}
+      />
 
       <div className="top-strip">
         <span>orkut</span>
@@ -125,8 +164,14 @@ const [guestsLoading, setGuestsLoading] = useState(true)
 
         <div className="search-area">
           <div className="search-row">
-            <input aria-label="Pesquisar" placeholder="pesquisar pessoas, comunidades..." />
-            <button onClick={() => setNotice('A busca do Orkut está em manutenção por motivos de nostalgia. 😅')}>
+            <input
+              aria-label="Pesquisar"
+              placeholder="pesquisar pessoas, comunidades..."
+            />
+
+            <button
+              onClick={() => setNotice('A busca do Orkut está em manutenção por motivos de nostalgia. 😅')}
+            >
               buscar
             </button>
           </div>
@@ -149,6 +194,7 @@ const [guestsLoading, setGuestsLoading] = useState(true)
             className={activeTab === id ? 'selected' : ''}
             onClick={() => {
               setActiveTab(id)
+
               document.getElementById(id)?.scrollIntoView({
                 behavior: 'smooth',
                 block: 'start'
@@ -161,6 +207,8 @@ const [guestsLoading, setGuestsLoading] = useState(true)
       </nav>
 
       <main className="layout">
+
+        {/* COLUNA ESQUERDA */}
 
         <aside className="left-column">
 
@@ -199,7 +247,10 @@ const [guestsLoading, setGuestsLoading] = useState(true)
             <ul className="side-links">
               {navItems.map(([id, label]) => (
                 <li key={id}>
-                  <a href={`#${id}`} onClick={() => setActiveTab(id)}>
+                  <a
+                    href={`#${id}`}
+                    onClick={() => setActiveTab(id)}
+                  >
                     {label}
                   </a>
                 </li>
@@ -220,6 +271,7 @@ const [guestsLoading, setGuestsLoading] = useState(true)
                 onClick={() => setNotice(`Você entrou na comunidade "${c.name}"! (só na brincadeira 💜)`)}
               >
                 <img src={c.image} alt="" />
+
                 <span>
                   {c.name}
                   <small>{c.members} membros</small>
@@ -229,6 +281,8 @@ const [guestsLoading, setGuestsLoading] = useState(true)
           </section>
 
         </aside>
+
+        {/* COLUNA CENTRAL */}
 
         <section className="center-column">
 
@@ -298,14 +352,6 @@ const [guestsLoading, setGuestsLoading] = useState(true)
             </div>
           </section>
 
-
-
-
-
-
-
-
-
           {/* CONVITE */}
 
           <section className="box birthday-box">
@@ -327,9 +373,11 @@ const [guestsLoading, setGuestsLoading] = useState(true)
                   <p>📅 <b>Data:</b> 02 de janeiro de 2027 (sábado)</p>
                   <p>🕡 <b>Horário:</b> 18h30</p>
                   <p>📍 <b>Local:</b> Parque das Águas</p>
+
                   <p className="address">
                     R. Maria Emília da Silva Torres, 195 – Gramame (Novo Geisel)
                   </p>
+
                   <p>💿 <b>Tema:</b> Anos 2000 / Pop Princess</p>
                 </div>
 
@@ -364,19 +412,16 @@ const [guestsLoading, setGuestsLoading] = useState(true)
                   O hino oficial dessa festa! Aperte o play e entre no clima.
                 </small>
 
-                <button
-                  onClick={() => window.open(
-                    'https://www.youtube.com/watch?v=CduA0TULnow',
-                    '_blank'
-                  )}
-                >
-                  ▶ ouvir Britney Spears
+                <button onClick={toggleMusic}>
+                  {isPlaying ? '❚❚ pausar música' : '▶ ouvir Britney Spears'}
                 </button>
               </div>
             </div>
 
             <small className="music-note">
-              A reprodução começa quando você clicar.
+              {isPlaying
+                ? '♫ Tocando agora: Britney Spears!'
+                : 'A reprodução começa quando você clicar.'}
             </small>
           </section>
 
@@ -390,17 +435,22 @@ const [guestsLoading, setGuestsLoading] = useState(true)
             </p>
 
             <form onSubmit={confirmPresence} className="retro-form">
+
               <label>
                 Seu nome:
+
                 <input
                   value={guestName}
                   onChange={e => setGuestName(e.target.value)}
                   placeholder="Como podemos te chamar?"
+                  maxLength={80}
+                  required
                 />
               </label>
 
               <label>
                 Quantas pessoas?
+
                 <select
                   value={guestCount}
                   onChange={e => setGuestCount(e.target.value)}
@@ -410,52 +460,22 @@ const [guestsLoading, setGuestsLoading] = useState(true)
                 </select>
               </label>
 
-              <button type="submit">confirmar presença!</button>
+              <button type="submit">
+                confirmar presença!
+              </button>
+
             </form>
 
-            {notice && <div className="notice">{notice}</div>}
-
-            <div className="guest-summary">
-              <b>Já temos {totalPeople} pessoa(s) confirmada(s)!</b>
-              <span>{guests.length} confirmação(ões)</span>
-            </div>
-
-            <div className="guest-list">
-              {guestsLoading ? (
-  <p className="empty-list">Carregando convidados... 💗</p>
-) : (showAllGuests ? guests : guests.slice(0, 5)).length === 0 ? (
-  <p className="empty-list">Seja o primeiro a confirmar presença! ✨</p>
-              ) : (
-                (showAllGuests ? guests : guests.slice(0, 5)).map((g, i) => (
-                  <div className="guest-row" key={`${g.name}-${i}`}>
-                    <span className="guest-avatar">
-                      {g.name.charAt(0).toUpperCase()}
-                    </span>
-
-                    <span>
-                      <b>{g.name}</b>
-                      <small>{g.people} pessoa(s) · {g.time}</small>
-                    </span>
-
-                    <em>vai! ♥</em>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {guests.length > 5 && (
-              <button
-                className="text-button"
-                onClick={() => setShowAllGuests(!showAllGuests)}
-              >
-                {showAllGuests ? 'mostrar menos' : 'ver todos os convidados'}
-              </button>
+            {notice && (
+              <div className="notice">
+                {notice}
+              </div>
             )}
 
-            <p className="privacy-note">
-              
-  
-            </p>
+            <div className="privacy-note">
+              💗 Sua confirmação é privada e foi enviada com segurança!
+            </div>
+
           </section>
 
           {/* SCRAPBOOK */}
@@ -469,6 +489,7 @@ const [guestsLoading, setGuestsLoading] = useState(true)
             </p>
 
             <form onSubmit={addScrap} className="scrap-form">
+
               <input
                 value={scrapName}
                 onChange={e => setScrapName(e.target.value)}
@@ -484,12 +505,16 @@ const [guestsLoading, setGuestsLoading] = useState(true)
                 aria-label="Seu recado"
               />
 
-              <button type="submit">enviar recado</button>
+              <button type="submit">
+                enviar recado
+              </button>
+
             </form>
 
             <div className="scraps">
               {scraps.map((s, i) => (
                 <article className="scrap" key={`${s.name}-${i}`}>
+
                   <div className="scrap-head">
                     <b>{s.name}</b>
                     <span>{s.date}</span>
@@ -503,6 +528,7 @@ const [guestsLoading, setGuestsLoading] = useState(true)
                   >
                     responder / mandar beijo
                   </a>
+
                 </article>
               ))}
             </div>
@@ -511,46 +537,48 @@ const [guestsLoading, setGuestsLoading] = useState(true)
           {/* DRESS CODE */}
 
           <section id="roupa" className="orkut-box dress-code">
-  <h2>Que roupa usar? 👗</h2>
+            <h2>Que roupa usar? 👗</h2>
 
-  <div className="dress-content">
-    <p className="dress-highlight">
-      ✨ DRESS CODE: ANOS 2000 ✨
-    </p>
+            <div className="dress-content">
 
-    <p>
-      Prepare o look mais icônico dos anos 2000!
-      Vale brilho, cintura baixa, jeans, minissaias,
-      acessórios coloridos, óculos divertidos e muito pink!
-    </p>
+              <p className="dress-highlight">
+                ✨ DRESS CODE: ANOS 2000 ✨
+              </p>
 
-    <p>
-      Entre no clima da época e venha curtir essa noite
-      comigo! 💖
-    </p>
+              <p>
+                Prepare o look mais icônico dos anos 2000!
+                Vale brilho, cintura baixa, jeans, minissaias,
+                acessórios coloridos, óculos divertidos e muito pink!
+              </p>
 
-    <p className="gallery-title">
-      ★ INSPIRAÇÕES PARA O SEU LOOK ★
-    </p>
+              <p>
+                Entre no clima da época e venha curtir essa noite
+                comigo! 💖
+              </p>
 
-    <p className="gallery-subtitle">
-      Escolha sua inspiração e venha no mood dos anos 2000!
-    </p>
+              <p className="gallery-title">
+                ★ INSPIRAÇÕES PARA O SEU LOOK ★
+              </p>
 
-    <div className="dress-gallery">
-  <img src="/fotos-dress-code/look1.jpeg" alt="Inspiração de look anos 2000 1" />
-  <img src="/fotos-dress-code/look2.jpeg" alt="Inspiração de look anos 2000 2" />
-  <img src="/fotos-dress-code/look3.jpeg" alt="Inspiração de look anos 2000 3" />
-  <img src="/fotos-dress-code/look4.jpeg" alt="Inspiração de look anos 2000 4" />
-  <img src="/fotos-dress-code/look5.jpeg" alt="Inspiração de look anos 2000 5" />
-  <img src="/fotos-dress-code/look6.jpeg" alt="Inspiração de look anos 2000 6" />
-</div>
+              <p className="gallery-subtitle">
+                Escolha sua inspiração e venha no mood dos anos 2000!
+              </p>
 
-    <p className="gallery-footer">
-       Brilho, pink, jeans e muita atitude. Solte sua diva dos anos 2000!💿
-    </p>
-  </div>
-</section>
+              <div className="dress-gallery">
+                <img src="/fotos-dress-code/look1.jpeg" alt="Inspiração de look anos 2000 1" />
+                <img src="/fotos-dress-code/look2.jpeg" alt="Inspiração de look anos 2000 2" />
+                <img src="/fotos-dress-code/look3.jpeg" alt="Inspiração de look anos 2000 3" />
+                <img src="/fotos-dress-code/look4.jpeg" alt="Inspiração de look anos 2000 4" />
+                <img src="/fotos-dress-code/look5.jpeg" alt="Inspiração de look anos 2000 5" />
+                <img src="/fotos-dress-code/look6.jpeg" alt="Inspiração de look anos 2000 6" />
+              </div>
+
+              <p className="gallery-footer">
+                Brilho, pink, jeans e muita atitude. Solte sua diva dos anos 2000!💿
+              </p>
+
+            </div>
+          </section>
 
           {/* ESPAÇO DJ */}
 
@@ -558,6 +586,7 @@ const [guestsLoading, setGuestsLoading] = useState(true)
             <h2>🎧 Espaço DJ</h2>
 
             <div className="dj-content">
+
               <p className="dj-highlight">
                 A trilha sonora da nossa viagem aos anos 2000!
               </p>
@@ -573,63 +602,120 @@ const [guestsLoading, setGuestsLoading] = useState(true)
                 rel="noopener noreferrer"
                 className="spotify-button"
               >
-                 Vem montar a playlist comigo!🎵 
+                Vem montar a playlist comigo!🎵
               </a>
+
             </div>
           </section>
 
+          {/* PRESENTES */}
 
-<section className="box presentes-box" id="presentes">
-  <div className="box-title">
-    algumas sugestões de presentes ♡
-  </div>
+          <section className="box presentes-box" id="presentes">
+            <div className="box-title">
+              algumas sugestões de presentes ♡
+            </div>
 
-  <div className="presentes-content">
+            <div className="presentes-content">
 
-    <p className="presentes-intro">
-      Algumas pessoas já estão me perguntando sobre presentes,
-      então resolvi deixar aqui algumas ideias para ajudar,
-      por mais que não me agrade muito essa ideia de lista.
-      Dito isso, sintam-se totalmente à vontade para escolher
-      o que quiserem. O carinho de vocês já é muito especial! ♡
-    </p>
+              <div className="presentes-intro">
 
-    <div className="presentes-lista">
-      <h3>♡ Algumas ideias:</h3>
+                <p>╭══ஓ๑♡๑ஓ══╮</p>
+                <p>🎀 RECADINHO IMPORTANTE 🎀</p>
+                <p>╰══ஓ๑♡๑ஓ══╯</p>
 
-      <ul>
-        <li>
-          <strong>Perfumes:</strong> gosto de fragrâncias femininas,
-          elegantes e marcantes, com notas florais suaves e equilibradas,
-          sem serem muito adocicadas ou excessivamente florais. (Hahay)
-        </li>
-        <li>Maquiagens e produtos de skincare;</li>
-        <li>Bolsas e carteiras;</li>
-        <li>Acessórios dourados;</li>
-        <li>Roupas, blusinhas e croppeds;</li>
-        <li>Óculos de sol;</li>
-        <li>Livros;</li>
-        <li>Vale-presentes.</li>
-      </ul>
-    </div>
+                <p>
+                  Oi, genteee! 💗 Algumas pessoas já estão me perguntando
+                  sobre presentes, então resolvi deixar aqui algumas ideias
+                  para ajudar. Por mais que eu não seja muito fã dessa ideia
+                  de lista, sintam-se totalmente à vontade para escolher o
+                  que quiserem. O carinho de vocês já é muito especial! ♡
+                </p>
 
-    <div className="tamanhos-box">
-      <h3>♡ Para quem gosta de saber os tamanhos:</h3>
+              </div>
 
-      <p>Calçados: <strong>36</strong></p>
-      <p>Roupas: <strong>38</strong></p>
-      <p>Blusas, camisas e croppeds: <strong>P ou M</strong></p>
-    </div>
+              <div className="presentes-lista">
 
-    <div className="presentes-final">
-      É só para quem estava sem ideias, viu?
-      Não se sintam na obrigação! O que vier de coração
-      será recebido com muito carinho. ♡
-    </div>
+                <h3>♡ Algumas ideias:</h3>
 
-  </div>
-</section>
+                <ul>
 
+                  <li>
+                    <strong>Perfumes:</strong> Gosto de fragrâncias femininas,
+                    elegantes e marcantes, com notas florais suaves e
+                    equilibradas, sem serem muito adocicadas ou excessivamente
+                    florais.
+                  </li>
+
+                  <li>
+                    <strong>Bolsas e carteiras.</strong>
+                  </li>
+
+                  <li>
+                    <strong>Acessórios:</strong> especialmente dourados.
+                  </li>
+
+                  <li>
+                    <strong>Roupas:</strong> blusinhas, croppeds e peças que
+                    tenham a minha cara.
+                  </li>
+
+                  <li>
+                    <strong>Óculos de sol.</strong>
+                  </li>
+
+                </ul>
+
+                <div className="gift-brands">
+
+                  <h4>♡ MARCAS QUE EU AMO E ACEITO DE BOM GRADO</h4>
+
+                  <p>
+                    <em>(A humildade ficou em casa!)</em>
+                  </p>
+
+                  <div className="brand-list">
+                    <span>♡ Hermès</span>
+                    <span>♡ Chanel</span>
+                    <span>♡ Dior</span>
+                    <span>♡ Louis Vuitton</span>
+                    <span>♡ Prada</span>
+                    <span>♡ Gucci</span>
+                    <span>♡ Cartier</span>
+                    <span>♡ Tiffany & Co.</span>
+                    <span>♡ Rolex</span>
+                    <span>♡ Van Cleef & Arpels</span>
+                    <span>♡ Bvlgari</span>
+                    <span>♡ Yves Saint Laurent</span>
+                  </div>
+
+                  <p className="gift-joke">
+                    Aceito também um apartamento em Paris, uma bolsa Birkin,
+                    um jatinho particular ou uma transferência bancária com
+                    muitos zeros. Não precisa se limitar! KKKKKKKK
+                  </p>
+
+                </div>
+
+              </div>
+
+              <div className="tamanhos-box">
+
+                <h3>♡ Para quem gosta de saber os tamanhos:</h3>
+
+                <p>Calçados: <strong>36</strong></p>
+                <p>Roupas: <strong>38</strong></p>
+                <p>Blusas, camisas e croppeds: <strong>P ou M</strong></p>
+
+              </div>
+
+              <div className="presentes-final">
+                É só para quem estava sem ideias, viu?
+                Não se sintam na obrigação! O que vier de coração
+                será recebido com muito carinho. ♡
+              </div>
+
+            </div>
+          </section>
 
         </section>
 
@@ -643,41 +729,54 @@ const [guestsLoading, setGuestsLoading] = useState(true)
           </section>
 
           <section className="box">
+
             <div className="box-title">lembrete importante</div>
 
-            <p className="right-note">ღ NÃO ESQUECE, HEIN?!</p>
+            <p className="right-note">
+              ღ NÃO ESQUECE, HEIN?!
+            </p>
 
             <ul className="reminders">
               <li>♥ Confirmar presença!</li>
               <li>♥ Separar o look anos 2000.</li>
-              <li> ♥ Trazer sua bebida alcoólica favorita! 🍸</li>
+              <li>♥ Trazer sua bebida alcoólica favorita! 🍸</li>
               <li>♥ Carregar o celular (teremos muitas fotos!).</li>
-              <li>♥ Chegar com disposição para a bagunça!.</li>
-              <li>♥ Não esquece de dar um abraço na aniversariante!.</li>
-              
+              <li>♥ Chegar com disposição para a bagunça!</li>
+              <li>♥ Não esquecer de dar um abraço na aniversariante!</li>
             </ul>
 
-            <div className="sparkle">✿ ✧ ★ ✧ ✿</div>
+            <div className="sparkle">
+              ✿ ✧ ★ ✧ ✿
+            </div>
+
           </section>
 
           <section className="box">
+
             <div className="box-title">sobre a festa</div>
 
-            <p className="right-note">
-              ｡･::･ﾟ★,｡･::･ﾟ☆
-<p>♥ SOBRE A FESTA ♥</p>
+            <div className="right-note">
 
-<p>A comida e os bons drinks ficam por conta da aniversariante! 🥂
-Vou preparar algumas opções de bebidas e comidinhas para curtirmos a noite juntos.
-Mas, se você tiver uma bebida alcoólica favorita ou quiser algo especial, fique à vontade para trazer a sua! ♥
-O importante é não faltar animação, boas companhias e histórias para contar no dia seguinte!
-ღ Espero vocês! ღ </p>
-            </p>
+              <p>｡･::･ﾟ★,｡･::･ﾟ☆</p>
+              <p>♥ SOBRE A FESTA ♥</p>
 
-            <div className="badge-2000">100% anos 2000</div>
+              <p>
+                A comida e os bons drinks ficam por conta da aniversariante! 🥂
+                Vou preparar algumas opções de bebidas e comidinhas para
+                curtirmos a noite juntos. Mas, se você tiver uma bebida
+                alcoólica favorita ou quiser algo especial, fique à vontade
+                para trazer a sua! ♥ O importante é não faltar animação,
+                boas companhias e histórias para contar no dia seguinte!
+                ღ Espero vocês! ღ
+              </p>
+
+            </div>
+
+            <div className="badge-2000">
+              100% anos 2000
+            </div>
+
           </section>
-
-          
 
         </aside>
 
@@ -698,10 +797,12 @@ function Countdown() {
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
+
     return () => clearInterval(id)
   }, [])
 
   const distance = Math.max(0, target - now)
+
   const days = Math.floor(distance / 86400000)
   const hours = Math.floor((distance % 86400000) / 3600000)
   const minutes = Math.floor((distance % 3600000) / 60000)
@@ -709,14 +810,18 @@ function Countdown() {
 
   return (
     <div className="countdown">
+
       <strong>{days}</strong>
       <span>dias</span>
+
       <div>
         {String(hours).padStart(2, '0')}:
         {String(minutes).padStart(2, '0')}:
         {String(seconds).padStart(2, '0')}
       </div>
+
       <small>para a festa!</small>
+
     </div>
   )
 }
