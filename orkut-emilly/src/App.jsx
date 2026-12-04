@@ -140,9 +140,14 @@ function App() {
 
   // ATUALIZA O MURAL PERIODICAMENTE
   useEffect(() => {
+    let ativo = true
+
     const intervalo = setInterval(async () => {
       try {
         const dados = await buscarRecadosDaPlanilha()
+
+        if (!ativo) return
+
         setScraps(
           dados.length > 0
             ? formatarRecados(dados)
@@ -153,7 +158,10 @@ function App() {
       }
     }, 30000)
 
-    return () => clearInterval(intervalo)
+    return () => {
+      ativo = false
+      clearInterval(intervalo)
+    }
   }, [])
 
   async function toggleMusic() {
@@ -213,7 +221,6 @@ function App() {
 
       setNotice('Recadinho enviado! Obrigada por deixar sua mensagem! 💗')
 
-      // CONSULTA NOVAMENTE A PLANILHA
       const recados = await buscarRecadosDaPlanilha()
       const recadosFormatados = formatarRecados(recados)
 
@@ -242,22 +249,35 @@ function App() {
       return
     }
 
+    // PERMITE SOMENTE 0 OU 1 ACOMPANHANTE
+    if (
+      rsvpPresenca === 'Sim' &&
+      !['0', '1'].includes(rsvpAcompanhantes)
+    ) {
+      setRsvpMensagem(
+        'Informe somente 0 ou 1 acompanhante.'
+      )
+      return
+    }
+
     const quantidade = Number(rsvpAcompanhantes)
 
     if (
       rsvpPresenca === 'Sim' &&
-      (!Number.isInteger(quantidade) || quantidade < 0 || quantidade > 20)
+      (!Number.isInteger(quantidade) || quantidade < 0 || quantidade > 1)
     ) {
-      setRsvpMensagem('Informe uma quantidade válida de acompanhantes.')
+      setRsvpMensagem(
+        'Você pode levar no máximo 1 acompanhante.'
+      )
       return
     }
 
     if (
       rsvpPresenca === 'Sim' &&
-      quantidade > 0 &&
+      quantidade === 1 &&
       !rsvpNomesAcompanhantes.trim()
     ) {
-      setRsvpMensagem('Informe o nome dos seus acompanhantes.')
+      setRsvpMensagem('Informe o nome do seu acompanhante.')
       return
     }
 
@@ -597,7 +617,7 @@ function App() {
             <small className="music-note">
               {isPlaying
                 ? '♫ Tocando agora: Britney Spears!'
-                : 'A reprodução começa quando você clicar.'}
+                : 'Aperte o play enquanto olha o convite!.'}
             </small>
           </section>
 
@@ -657,22 +677,50 @@ function App() {
                     type="number"
                     min="0"
                     max="1"
+                    step="1"
                     value={rsvpAcompanhantes}
-                    onChange={e => setRsvpAcompanhantes(e.target.value)}
+                    onChange={e => {
+                      const valor = e.target.value
+
+                      if (
+                        valor === '' ||
+                        valor === '0' ||
+                        valor === '1'
+                      ) {
+                        setRsvpAcompanhantes(valor)
+                        setRsvpMensagem('')
+                      } else {
+                        setRsvpMensagem(
+                          'Você pode informar somente 0 ou 1 acompanhante.'
+                        )
+                      }
+                    }}
+                    onKeyDown={e => {
+                      if (
+                        ['-', '+', 'e', 'E', '.', ','].includes(e.key)
+                      ) {
+                        e.preventDefault()
+                      }
+                    }}
+                    onBlur={() => {
+                      if (rsvpAcompanhantes === '') {
+                        setRsvpAcompanhantes('0')
+                      }
+                    }}
                     required
                   />
 
-                  {Number(rsvpAcompanhantes) > 0 && (
+                  {rsvpAcompanhantes === '1' && (
                     <>
                       <label htmlFor="rsvp-nomes-acompanhantes">
-                        Nome dos acompanhantes:
+                        Nome do acompanhante:
                       </label>
 
                       <textarea
                         id="rsvp-nomes-acompanhantes"
                         value={rsvpNomesAcompanhantes}
                         onChange={e => setRsvpNomesAcompanhantes(e.target.value)}
-                        placeholder="Escreva o nome de cada acompanhante"
+                        placeholder="Escreva o nome do seu acompanhante"
                         rows="3"
                         maxLength="500"
                         required
@@ -681,6 +729,19 @@ function App() {
                   )}
                 </>
               )}
+
+              <label htmlFor="rsvp-recado">
+                Deixe um recadinho (opcional):
+              </label>
+
+              <textarea
+                id="rsvp-recado"
+                value={rsvpRecado}
+                onChange={e => setRsvpRecado(e.target.value)}
+                placeholder="Um recadinho para a aniversariante..."
+                rows="3"
+                maxLength="1000"
+              />
 
               <button
                 type="submit"
